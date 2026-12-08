@@ -102,6 +102,23 @@ Not used: BLEU/CIDEr (need reference captions we don't have); a VLM judge (see a
 - **Leave-one-album-out:** without its album-specific rules, the baseline scores **0 on every album** (from 0.4-1.0). The VLM has no per-album rules, so it doesn't depend on someone anticipating the occasion. This is the strongest argument for the VLM.
 - **Per album:** the VLM wins on beach (1.0 vs 0.4), skiing and grandkids; the baseline wins on the party album (1.0 vs 0.8).
 
+### Example outputs (held-out test set)
+
+A representative mix of wins, ties and failures. All 44 pages: `outputs/test/captions_*.jsonl`.
+
+| Page (photos) | Baseline | VLM | Note |
+|---|---|---|---|
+| beach-01 (3) | Family time at Bondi Beach, 8th March 2018 | Beach day with the dog at Bondi, 8th March 2018 | VLM sees what labels missed |
+| beach-04 (2) | Memories at Bondi Beach, 8th March 2018 | Beach fun at Bondi, 8th March 2018 | baseline fell back to generic |
+| skiing-01 (1) | Memories in Yuzawa, 7th February 2020 | Skiing on the mountain, Yuzawa, 7th February 2020 | same |
+| grandkids-01 (3) | Baking at home in Knutsford, 13-14 September 2018 | Cookie bake day in Knutsford, 13-14 September 2018 | both good; date spans two days |
+| party-00 (3) | Birthday party in Brockley, 7th February 2019 | Birthday party in Brockley, 7th February 2019 | identical |
+| party-02 (3) | Birthday party in Brockley, 2018-2019 | Family picnic in Brockley, 2018-2019 | VLM misses the party; noisy timestamps give a vague date |
+| skiing-09 (1) | Memories in Yuzawa, 7th February 2020 | Friends enjoying a drink together in Yuzawa, 7th February 2020 | fair title, but scored wrong by the keyword check |
+| beach-09 (1) | Beach day at Bondi, 8th March 2018 | Father and Son by the Sea at Bondi Beach, 8th March 2018 | unverifiable relationship; casing guard-rail missed it |
+| grandkids-07 (1) | Family time in Knutsford, 13th September 2018 | Mom and child in Knutsford, 13th September 2018 | unverifiable relationship (and US spelling) |
+| mixed-03 (2) | Baking at home, 2018-2019 | Snowy adventure, 2018-2019 | ski + baking page: both title one photo; no shared place, so none shown |
+
 ### 4.4 Failure analysis
 
 | Failure | Example | Fix |
