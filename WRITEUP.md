@@ -68,6 +68,8 @@ CLIPScore = 2.5 × max(cosine similarity, 0), as defined by Hessel et al. (2021)
 
 The human rating is fully built (`./run.sh human sheet` makes a blind A/B sheet of 20 test pages; `./run.sh human score` scores it) but was not run: a single rater who also built the system is a weak, biased judge, and the right version needs 2-3 independent raters. So the results below rest on the automatic metrics, and human rating is first on the list of what's left.
 
+**Not run, but worth adding: a larger VLM as judge.** A stronger vision-language model (e.g. Qwen3-VL-32B or a frontier model) is shown the photos and both captions and asked which is more accurate and specific. It scales to thousands of pages, can explain its verdicts, and judges the whole caption including date and place, which CLIPScore can't. I couldn't run a model that size on a laptop CPU in the time box. Known biases need controlling: it favours whichever caption is shown first (so show both orders), prefers longer text, and prefers its own model family (so use a different family from the captioner). It should be calibrated against a small set of human ratings before it's trusted.
+
 **Supporting checks:**
 
 | Check | Why kept | Why not headline |
@@ -77,7 +79,7 @@ The human rating is fully built (`./run.sh human sheet` makes a blind A/B sheet 
 | Discrimination (phrase fits its own page better than other albums') | catches captions that fit anything | saturated (~1.0) on 4 very different albums |
 | Latency, length | cost and printability | not quality |
 
-Not used: BLEU/CIDEr (need reference captions we don't have); an LLM judge (needs a stronger model than the captioner, listed as next work).
+Not used: BLEU/CIDEr (need reference captions we don't have); a VLM judge (see above).
 
 ### 4.2 Protocol: making the numbers trustworthy
 
@@ -162,5 +164,5 @@ Not used: BLEU/CIDEr (need reference captions we don't have); an LLM judge (need
 3. Ablation without Rekognition hints (this decides the privacy story).
 4. Fix mixed pages (detect them, then ask for a generic title).
 5. Quality vs latency curve for on-device: smaller model, 4-bit quantisation.
-6. Replace the keyword check with embedding similarity or a calibrated LLM judge, so it generalises to unseen albums.
+6. Add a larger-VLM judge (pairwise, both orders, different model family), calibrated against the human ratings; it would also replace the keyword check, so the evaluation generalises to unseen albums.
 7. Unit tests for date and place phrasing.
