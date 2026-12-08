@@ -7,7 +7,7 @@
 
 - **Approach:** a hybrid. Code supplies the facts (date from EXIF, place from offline reverse geocoding); a small local vision-language model (VLM, Qwen3-VL-2B) looks at the photos and writes only the activity phrase. A rule-based baseline over the Rekognition labels is the comparison.
 - **Privacy:** all models run locally in Docker with networking disabled.
-- **Results (held-out photos):** the VLM never wrote a generic title (baseline: 30%), the one clearly significant difference. It also scored higher on CLIPScore (0.69 vs 0.65) and event accuracy (0.88 vs 0.70), but with only 4 albums those differences aren't statistically clear. No hallucinated dates or places. Cost: ~26 s per page on a laptop CPU vs ~0.04 s for the baseline. A full re-run on 8 Dec reproduced every caption and metric exactly (greedy decoding); only latency varies.
+- **Results (held-out photos):** the VLM wrote far fewer generic titles (0% by my list, ~7% counting near-generic ones like "Family fun"; baseline 30%), the one clearly significant difference. It also scored higher on CLIPScore (0.69 vs 0.65) and event accuracy (0.88 vs 0.70), but with only 4 albums those differences aren't statistically clear. No hallucinated dates or places, though the facts are only as true as the metadata. Cost: ~26 s per page on a laptop CPU vs ~0.04 s for the baseline. A full re-run on 8 Dec reproduced every caption and metric exactly (greedy decoding); only latency varies.
 
 **Assumptions:** a page is already grouped by the customer or curation step; a vaguer true title beats a specific false one; missing EXIF degrades the caption (no date or place) rather than guessing; free local models only.
 
@@ -62,7 +62,7 @@ There's no ground truth, so I use several checks that each catch a different fai
 |---|---|---|---|
 | **Blind human rating** (accuracy, specificity, "would keep", 1-5; captions shown as A/B in random order) | Is it right, and would a customer keep it? | closest to ground truth; catches failures no metric does | **built but not run in the time box** (see below); needs independent raters |
 | **CLIPScore** on the activity phrase | Does the text fit these photos? | published, reference-free, correlates with human judgement; from a *different* model than the captioner, so an independent judge; works on any album | blind to dates and places; favours literal text |
-| **Generic-title rate** ("Memories", "Family time") | Is it specific? | objective; needs no knowledge of the album, so it generalises; measures the failure customers would hate | short list of generic phrases |
+| **Generic-title rate** ("Memories", "Family time") | Is it specific? | objective; needs no knowledge of the album, so it generalises; measures the failure customers would hate | exact match on a short list that includes the baseline's own fallbacks; the VLM's "Family fun", "Family moment", "Family together" (3 of 44) are near-generic but not counted, so its true rate is nearer 0.07 |
 
 CLIPScore = 2.5 × max(cosine similarity, 0), as defined by Hessel et al. (2021). The 2.5 only rescales CLIP's typical 0.2-0.4 range to roughly 0-1, so it changes no comparison. For multi-photo pages I average the photos' embeddings.
 
@@ -74,7 +74,7 @@ The human rating is fully built (`./run.sh human sheet` makes a blind A/B sheet 
 
 | Check | Why kept | Why not headline |
 |---|---|---|
-| Event accuracy (phrase contains an album keyword, e.g. "beach") | cheap, objective topic check | album names are noisy labels; keywords are mine and specific to these 4 albums; penalises fair paraphrases |
+| Event accuracy (phrase contains an album keyword, e.g. "beach") | cheap, objective topic check | album names are noisy labels; keywords are mine, written after seeing outputs, and specific to these 4 albums; penalises fair paraphrases; lenient on grandkids ("play", "child" count, so "Smile and play" passes; scored strictly the VLM gets 0.6 there, equal to the baseline) |
 | Fact leaks (year, month or place inside the phrase, including raw model output) | safety test that the hybrid design holds; measures prompt compliance | 0 by design, so it can't rank methods; place list is dataset-specific |
 | Discrimination (phrase fits its own page better than other albums') | catches captions that fit anything | saturated (~1.0) on 4 very different albums |
 | Latency, length | cost and printability | not quality |
@@ -83,8 +83,8 @@ Not used: BLEU/CIDEr (need reference captions we don't have); a VLM judge (see a
 
 ### 4.2 Protocol: making the numbers trustworthy
 
-- **Held-out test set:** 44 pages built only from photos that never appeared on a dev page, each used once, run once with the prompt frozen. The 68 dev pages were used for building and tuning. Splitting by *photo*, not page, matters because the same photo appears on several dev pages.
-- **Clustered confidence intervals:** pages from one album share an event, place and date, so the effective sample is **4 events, not 44 pages**. I bootstrap albums, then pages within them, and compare methods on the same pages (paired differences).
+- **Held-out test set:** 44 pages built only from photos that never appeared on a dev page, each used once, run once with the prompt frozen. Pages are random draws from one album (plus 4 mixed-album pages, too few to score and left out of event accuracy), not pages real customers made, so they are cleaner than production. The 68 dev pages were used for building and tuning. Splitting by *photo*, not page, matters because the same photo appears on several dev pages.
+- **Clustered confidence intervals:** pages from one album share an event, place and date, so the effective sample is **4 events, not 44 pages**. I bootstrap albums, then pages within them, and compare methods on the same pages (paired differences). With only 4 clusters these intervals are indicative rather than exact (likely too narrow; a [0, 0] interval just means no failures were seen).
 - **Leakage found and handled:**
   - The baseline rules were written after seeing all the data. A **leave-one-album-out** test removes each album's rule and re-scores that album.
   - Prompt v1's examples ("Birthday party in the garden") were copied word for word on 8 of 15 party pages. Prompt v2 uses unrelated examples, and the v1 run is kept as an ablation (`outputs/`).
@@ -97,7 +97,7 @@ Not used: BLEU/CIDEr (need reference captions we don't have); a VLM judge (see a
 | **CLIPScore (phrase)** | 0.65 | **0.69** | +0.04 [−0.02, +0.11] |
 | Event accuracy | 0.70 | **0.88** | +0.18 [−0.12, +0.50] |
 | Fact leaks (raw and cleaned) | 0 | 0 | |
-| Latency per page (mean / p95) | 0.04 s | 26 s / 40 s | |
+| Latency per page (mean / p95) | 0.04 s | 26 s / 40 s | first page includes model loading |
 
 - **Leave-one-album-out:** without its album-specific rules, the baseline scores **0 on every album** (from 0.4-1.0). The VLM has no per-album rules, so it doesn't depend on someone anticipating the occasion. This is the strongest argument for the VLM.
 - **Per album:** the VLM wins on beach (1.0 vs 0.4), skiing and grandkids; the baseline wins on the party album (1.0 vs 0.8).
@@ -110,6 +110,7 @@ Not used: BLEU/CIDEr (need reference captions we don't have); a VLM judge (see a
 | **VLM claims relationships it can't know; no automatic check caught it** | "Mom and child", "Father and son by the sea" | ban relationship words, or use the user's own face labels |
 | VLM titles one photo on mixed pages | "Beach day" for a beach + ski page | detect mixed pages (date or GPS spread) and ask for a generic title |
 | Fair titles scored wrong by the keyword check | "Family picnic" (party), "Friends enjoying a drink" (ski) | label noise in the metric; human ratings would settle it |
+| Facts faithfully repeat wrong metadata | "…at Bondi" on photos showing Table Mountain, Cape Town | flag pages where a landmark or scene contradicts the GPS; let the user edit |
 | Clumsy dates from noisy timestamps | "…Brockley, 2018-2019" | ignore outlier timestamps |
 
 ## 5. Production and observability
@@ -152,7 +153,7 @@ Not used: BLEU/CIDEr (need reference captions we don't have); a VLM judge (see a
 
 ## 7. Conclusions
 
-- The hybrid works: facts from code meant no wrong dates or places, and the VLM adds what metadata can't.
+- The hybrid works: dates and places always match the metadata, and the VLM adds what metadata can't. Metadata can itself be wrong, though (the beach album is captioned Bondi but shows Cape Town).
 - The VLM is **clearly more specific**, and it **generalises to occasions nobody wrote rules for**. It looks better on relevance and accuracy too, but 4 albums can't prove it; customer edit rates are the real test.
 - The evaluation surfaced problems a single metric would have hidden: a leaking prompt, a baseline fitted to its own data, and unverifiable relationship claims.
 - Cost is the main trade-off. It's fine for an asynchronous batch job; the route to production is a small quantised model on the phone, with the baseline as fallback.
